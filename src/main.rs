@@ -1,20 +1,35 @@
 #![no_std]
 #![no_main]
 
-esp_bootloader_esp_idf::esp_app_desc!();
-
-use esp_hal::{main, Config};
+use esp_backtrace as _;
+use esp_hal::{gpio::{Level, Output, OutputConfig}, main, time::{Duration, Instant}, Config};
 use esp_println::println;
 
-use esp_backtrace as _;
+esp_bootloader_esp_idf::esp_app_desc!();
 
 #[main]
 fn main() -> ! {
-    let _peripherals = esp_hal::init(Config::default());
+    let peripherals = esp_hal::init(Config::default());
 
-    println!("M0 boot: no_std idle loop");
+    let mut backlight = Output::new(peripherals.GPIO15, Level::High, OutputConfig::default());
+
+    println!("P1 heartbeat: toggling BL on GPIO15");
+
+    let mut tick: u32 = 0;
 
     loop {
-        core::hint::spin_loop();
+        tick = tick.wrapping_add(1);
+        backlight.toggle();
+
+        let state = if backlight.is_set_high() { "on" } else { "off" };
+        println!("[HB {:06}] backlight {}", tick, state);
+
+        delay(Duration::from_millis(500));
     }
+}
+
+fn delay(duration: Duration) {
+    let start = Instant::now();
+
+    while start.elapsed() < duration {}
 }
