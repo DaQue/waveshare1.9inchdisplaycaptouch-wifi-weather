@@ -6,11 +6,14 @@ use esp_hal::{
     Config,
     gpio::{Level, Output, OutputConfig},
     main,
+    system::software_reset,
     time::{Duration, Instant},
 };
 use esp_println::println;
 
+mod console;
 mod serial;
+use console::{Command, Console};
 use serial::SerialHello;
 
 esp_bootloader_esp_idf::esp_app_desc!();
@@ -21,6 +24,7 @@ fn main() -> ! {
     let boot = Instant::now();
     let serial = SerialHello::new(boot);
 
+    let mut console = Console::new(peripherals.USB_DEVICE);
     let mut backlight = Output::new(peripherals.GPIO15, Level::High, OutputConfig::default());
 
     serial.boot_banner();
@@ -37,6 +41,11 @@ fn main() -> ! {
 
         if tick.is_multiple_of(2) {
             serial.log_uptime(tick / 2);
+        }
+
+        if let Some(Command::Reboot) = console.poll() {
+            println!("[CMD] rebooting...");
+            software_reset();
         }
 
         delay(Duration::from_millis(500));
