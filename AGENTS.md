@@ -351,6 +351,6 @@ Exit:
 
 ## 7) Current Progress (log)
 
-- Date: 2026-01-16 — Added `esp_bootloader_esp_idf::esp_app_desc!()` and heartbeat loop: BL on GPIO15 toggles every 500 ms with `[HB]` serial logs. `cargo fmt` + `cargo clippy --release` clean. Scaffolded `serial.rs` for Phase 2 (boot banner + uptime logger), not yet wired into main.  
+- Date: 2026-01-16 — Added `esp_bootloader_esp_idf::esp_app_desc!()` and heartbeat loop: BL on GPIO15 toggles every 500 ms with `[HB]` serial logs. `cargo fmt` + `cargo clippy --release` clean. Scaffolded `serial.rs` for Phase 2 and now wired in for boot banner + 1 Hz uptime logs alongside the heartbeat.  
 - Build/flash: `cargo run --release` succeeds; default `ESPFLASH_PORT` set to `/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_A0:85:E3:AE:78:B0-if00`. `ModemManager` may need to be stopped if it grabs `/dev/ttyACM1`.  
 - Phase: Phase 1 heartbeat implemented (visible backlight blink expected) with release build OK.
