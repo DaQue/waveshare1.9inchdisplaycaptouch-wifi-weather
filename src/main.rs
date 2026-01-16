@@ -12,8 +12,10 @@ use esp_hal::{
 use esp_println::println;
 
 mod console;
+mod display;
 mod serial;
 use console::{Command, Console};
+use display::Display;
 use serial::SerialHello;
 
 esp_bootloader_esp_idf::esp_app_desc!();
@@ -25,16 +27,25 @@ fn main() -> ! {
     let serial = SerialHello::new(boot);
 
     let mut console = Console::new(peripherals.USB_DEVICE);
-    let mut backlight = Output::new(peripherals.GPIO15, Level::High, OutputConfig::default());
+    let backlight = Output::new(peripherals.GPIO15, Level::High, OutputConfig::default());
+    let mut display = Display::new(
+        peripherals.SPI2,
+        peripherals.GPIO5,
+        peripherals.GPIO4,
+        peripherals.GPIO7,
+        peripherals.GPIO6,
+        peripherals.GPIO14,
+    );
+    display.init();
+    display.fill_rgb565(0x07E0); // green
 
     serial.boot_banner();
-    println!("P1 heartbeat: toggling BL on GPIO15");
+    println!("P4 display: solid fill green");
 
     let mut tick: u32 = 0;
 
     loop {
         tick = tick.wrapping_add(1);
-        backlight.toggle();
 
         let state = if backlight.is_set_high() { "on" } else { "off" };
         println!("[HB {:06}] backlight {}", tick, state);
