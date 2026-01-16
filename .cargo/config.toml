@@ -1,6 +1,10 @@
 [build]
 target = "riscv32imac-unknown-none-elf"
 
+[env]
+# Default serial port for espflash; allows plain `cargo run --release`.
+ESPFLASH_PORT = "/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_A0:85:E3:AE:78:B0-if00"
+
 [target.riscv32imac-unknown-none-elf]
 runner = "espflash flash --monitor"
 rustflags = ["-C", "link-arg=-Tlinkall.x"]
