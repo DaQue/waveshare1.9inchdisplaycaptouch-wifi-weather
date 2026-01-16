@@ -10,6 +10,8 @@ use esp_hal::{
 };
 use esp_println::println;
 
+mod serial;
+
 esp_bootloader_esp_idf::esp_app_desc!();
 
 #[main]
