@@ -14,6 +14,8 @@ pub struct Display<'d> {
     rst: Output<'d>,
     width: u16,
     height: u16,
+    x_offset: u16,
+    y_offset: u16,
 }
 
 impl<'d> Display<'d> {
@@ -28,7 +30,7 @@ impl<'d> Display<'d> {
         let spi = Spi::new(
             spi,
             SpiConfig::default()
-                .with_frequency(Rate::from_mhz(40))
+                .with_frequency(Rate::from_mhz(20))
                 .with_mode(Mode::_3),
         )
         .expect("spi init")
@@ -45,6 +47,8 @@ impl<'d> Display<'d> {
             rst,
             width: 170,
             height: 320,
+            x_offset: 35, // panel offset for 170px width
+            y_offset: 0,
         }
     }
 
@@ -94,6 +98,11 @@ impl<'d> Display<'d> {
     }
 
     fn set_window(&mut self, x0: u16, x1: u16, y0: u16, y1: u16) {
+        let x0 = x0 + self.x_offset;
+        let x1 = x1 + self.x_offset;
+        let y0 = y0 + self.y_offset;
+        let y1 = y1 + self.y_offset;
+
         self.command(0x2A, &[hi(x0), lo(x0), hi(x1), lo(x1)]); // CASET
         self.command(0x2B, &[hi(y0), lo(y0), hi(y1), lo(y1)]); // RASET
     }
