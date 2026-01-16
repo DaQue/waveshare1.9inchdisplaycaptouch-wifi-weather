@@ -14,9 +14,11 @@ use esp_println::println;
 mod console;
 mod display;
 mod serial;
+mod ui;
 use console::{Command, Console};
 use display::Display;
 use serial::SerialHello;
+use ui::draw_display_ok;
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
@@ -38,6 +40,7 @@ fn main() -> ! {
     );
     display.init();
     display.fill_rgb565(0x07E0); // green
+    draw_display_ok(&mut display);
 
     serial.boot_banner();
     println!("P4 display: solid fill green");

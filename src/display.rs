@@ -1,4 +1,4 @@
-//! Minimal ST7789V2 bring-up for solid fill (Phase 4).
+//! Minimal ST7789V2 bring-up for solid fill and embedded-graphics (Phase 4/5).
 
 use esp_hal::{
     Blocking,
@@ -7,6 +7,8 @@ use esp_hal::{
     spi::master::{Config as SpiConfig, Spi},
     time::{Duration, Instant, Rate},
 };
+
+use embedded_graphics::{pixelcolor::Rgb565, prelude::*};
 
 pub struct Display<'d> {
     spi: Spi<'d, Blocking>,
@@ -122,6 +124,38 @@ impl<'d> Display<'d> {
     fn write_data(&mut self, data: &[u8]) {
         self.dc.set_high();
         let _ = self.spi.write(data);
+    }
+}
+
+impl embedded_graphics::draw_target::DrawTarget for Display<'_> {
+    type Color = Rgb565;
+    type Error = core::convert::Infallible;
+
+    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+    where
+        I: IntoIterator<Item = embedded_graphics::Pixel<Self::Color>>,
+    {
+        for Pixel(Point { x, y }, color) in pixels {
+            if x < 0 || y < 0 {
+                continue;
+            }
+            let (x, y) = (x as u16, y as u16);
+            if x >= self.width || y >= self.height {
+                continue;
+            }
+            self.set_window(x, x, y, y);
+            self.write_cmd(0x2C);
+            let rgb = color.into_storage();
+            let data = [(rgb >> 8) as u8, rgb as u8];
+            self.write_data(&data);
+        }
+        Ok(())
+    }
+}
+
+impl OriginDimensions for Display<'_> {
+    fn size(&self) -> Size {
+        Size::new(self.width.into(), self.height.into())
     }
 }
 
