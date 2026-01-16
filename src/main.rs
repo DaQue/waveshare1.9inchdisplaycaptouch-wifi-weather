@@ -29,7 +29,7 @@ fn main() -> ! {
     let serial = SerialHello::new(boot);
 
     let mut console = Console::new(peripherals.USB_DEVICE);
-    let backlight = Output::new(peripherals.GPIO15, Level::High, OutputConfig::default());
+    let backlight = Output::new(peripherals.GPIO15, Level::Low, OutputConfig::default());
     let mut display = Display::new(
         peripherals.SPI2,
         peripherals.GPIO5,
@@ -49,7 +49,7 @@ fn main() -> ! {
 
     loop {
         tick = tick.wrapping_add(1);
-        let state = if backlight.is_set_high() { "on" } else { "off" };
+        let state = if backlight.is_set_low() { "on" } else { "off" };
         println!("[HB {:06}] backlight {}", tick, state);
 
         if tick.is_multiple_of(2) {
