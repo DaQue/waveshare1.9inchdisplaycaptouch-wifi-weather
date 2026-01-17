@@ -1,6 +1,10 @@
 #![no_std]
 #![no_main]
 
+#[cfg(feature = "wifi")]
+extern crate alloc;
+
+use embedded_graphics::prelude::*;
 use esp_backtrace as _;
 use esp_hal::{
     Config,
@@ -9,18 +13,36 @@ use esp_hal::{
     system::software_reset,
     time::{Duration, Instant},
 };
+#[cfg(feature = "wifi")]
+use esp_hal::{interrupt::software::SoftwareInterruptControl, timer::timg::TimerGroup};
 use esp_println::println;
 
 mod console;
 mod display;
+mod fonts;
 mod serial;
+mod touch;
+mod time;
 mod ui;
+mod weather;
+mod wifi;
 use console::{Command, Console};
 use display::Display;
 use serial::SerialHello;
-use ui::draw_display_ok;
+use touch::TouchBus;
+use ui::{BG_COLOR, TimeParts, draw_forecast_screen, draw_time, draw_weather_screen};
+use wifi::{start_phase8_scan, tz_offset_secs};
+
+#[cfg(feature = "wifi")]
+use esp_alloc as _;
 
 esp_bootloader_esp_idf::esp_app_desc!();
+
+#[derive(Copy, Clone, PartialEq)]
+enum AppScreen {
+    Weather,
+    Forecast,
+}
 
 #[main]
 fn main() -> ! {
@@ -39,21 +61,94 @@ fn main() -> ! {
         peripherals.GPIO14,
     );
     display.init();
-    display.fill_rgb565(0x07E0); // green
-    draw_display_ok(&mut display);
+    display.fill_rgb565(BG_COLOR.into_storage());
 
+    // Phase 6A: I2C scan on touch/IMU bus (GPIO18 SDA, GPIO8 SCL).
+    let mut touch_bus = TouchBus::new(
+        peripherals.I2C0,
+        peripherals.GPIO18, // SDA
+        peripherals.GPIO8,  // SCL
+        None,
+    );
+    touch_bus.scan();
+    match touch_bus.chip_id() {
+        Some(id) => println!("[TOUCH] CST816 chip id: 0x{:02X}", id),
+        None => println!("[TOUCH] CST816 chip id read failed"),
+    }
+
+    #[cfg(feature = "wifi")]
+    let snapshot = {
+        esp_alloc::heap_allocator!(size: 96 * 1024);
+        let timg0 = TimerGroup::new(peripherals.TIMG0);
+        let sw = SoftwareInterruptControl::new(peripherals.SW_INTERRUPT);
+        esp_rtos::start(timg0.timer0, sw.software_interrupt0);
+        start_phase8_scan(peripherals.WIFI)
+    };
+    #[cfg(not(feature = "wifi"))]
+    let snapshot = start_phase8_scan();
+
+    let tz_offset = tz_offset_secs();
+    let mut local_unix = snapshot.unix_time.map(|unix| time::apply_offset(unix, tz_offset));
+    let initial_time = local_unix.map(|unix| {
+        let (h, m, _) = time::hms_from_unix(unix);
+        TimeParts { hour: h, min: m }
+    });
+    let mut screen = AppScreen::Weather;
+    draw_weather_screen(&mut display, snapshot.weather.as_ref(), initial_time);
     serial.boot_banner();
     println!("P4 display: solid fill green");
 
-    let mut tick: u32 = 0;
+    let mut elapsed_ms: u32 = 0;
+    let mut hb_count: u32 = 0;
+    let mut uptime_s: u32 = 0;
+    let mut next_hb_ms: u32 = 500;
+    let mut next_uptime_ms: u32 = 1_000;
+
+    let mut next_clock_ms: u32 = 1_000;
+    let mut next_screen_ms: u32 = 5_000;
 
     loop {
-        tick = tick.wrapping_add(1);
-        let state = if backlight.is_set_low() { "on" } else { "off" };
-        println!("[HB {:06}] backlight {}", tick, state);
+        if elapsed_ms >= next_screen_ms {
+            screen = match screen {
+                AppScreen::Weather => {
+                    draw_forecast_screen(&mut display);
+                    AppScreen::Forecast
+                }
+                AppScreen::Forecast => {
+                    let current_time = local_unix.map(|unix| {
+                        let (h, m, _) = time::hms_from_unix(unix);
+                        TimeParts { hour: h, min: m }
+                    });
+                    draw_weather_screen(&mut display, snapshot.weather.as_ref(), current_time);
+                    AppScreen::Weather
+                }
+            };
+            next_screen_ms = next_screen_ms.saturating_add(5_000);
+        }
 
-        if tick.is_multiple_of(2) {
-            serial.log_uptime(tick / 2);
+        if let Some(unix) = local_unix.as_mut() {
+            if elapsed_ms >= next_clock_ms {
+                *unix += 1;
+                let (h, m, _) = time::hms_from_unix(*unix);
+                if screen == AppScreen::Weather {
+                    draw_time(&mut display, Some(TimeParts { hour: h, min: m }));
+                }
+                next_clock_ms = next_clock_ms.saturating_add(1_000);
+            }
+        }
+
+        if elapsed_ms >= next_hb_ms {
+            hb_count = hb_count.wrapping_add(1);
+            let state = if backlight.is_set_low() { "on" } else { "off" };
+            println!("[HB {:06}] backlight {}", hb_count, state);
+            next_hb_ms = next_hb_ms.saturating_add(500);
+        }
+
+        if elapsed_ms >= next_uptime_ms {
+            uptime_s = uptime_s.wrapping_add(1);
+            serial.log_uptime(uptime_s);
+            let step_ms = if uptime_s >= 10 { 5_000 } else { 1_000 };
+            next_uptime_ms = next_uptime_ms.saturating_add(step_ms);
         }
 
         if let Some(Command::Reboot) = console.poll() {
@@ -61,7 +156,8 @@ fn main() -> ! {
             software_reset();
         }
 
-        delay(Duration::from_millis(500));
+        delay(Duration::from_millis(50));
+        elapsed_ms = elapsed_ms.wrapping_add(50);
     }
 }
 
