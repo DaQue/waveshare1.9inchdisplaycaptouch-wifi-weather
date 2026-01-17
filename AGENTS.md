@@ -311,6 +311,20 @@ Exit:
 
 ---
 
+### Phase 9.5 — UI font system (Inter, mandatory)
+
+- All UI text must use Inter (from https://rsms.me/inter/); allowed TTFs: Inter-Regular.ttf (normal), Inter-Bold.ttf (emphasis only).  
+- Generate embedded-graphics bitmap fonts at exact heights: 24 px (labels/buttons), 32 px (headers/values), 48 px (primary counters). Do not scale smaller fonts.  
+- File layout: `src/fonts/inter_24.rs`, `src/fonts/inter_32.rs`, `src/fonts/inter_48.rs`, `src/fonts/mod.rs`; each module exposes `pub static INTER_24/32/48: MonoFont` and all are re-exported from `fonts::`.  
+- Character set only: 0–9, A–Z, a–z, symbols `: . - _ % + / ( ) [ ] ,`. Built-in ASCII fonts are forbidden for UI (OK for temporary debug).  
+- Usage rule: UI text must call these Inter fonts (e.g., `MonoTextStyle::new(&INTER_32, ...)`); hero numbers/counters must use `INTER_48`. Target appearance: modern, clean, high readability on the 1.9" touch display.
+
+Exit:
+- Inter font modules generated + wired; UI renders with Inter only  
+- `cargo build`
+
+---
+
 ### Phase 10 — Weather UI
 
 - full dashboard  
@@ -354,3 +368,4 @@ Exit:
 - Date: 2026-01-16 — Added `esp_bootloader_esp_idf::esp_app_desc!()` and heartbeat logs (500 ms) with `[HB]` serial lines. `cargo fmt` + `cargo clippy --release` clean. Phase 2 wired: `serial.rs` prints `[BOOT] hello` and 1 Hz uptime logs. Phase 3 console wired: USB Serial/JTAG polling `i` (info), `p` (pins), `r` (software reset). Phase 4 started: ST7789V2 init over SPI (GPIO4 MOSI, GPIO5 CLK, GPIO7 CS, GPIO6 DC, GPIO14 RST) with solid fill (backlight GPIO15). Phase 5 baseline: embedded-graphics overlay draws a border, “DISPLAY OK”, and two diagonal button blocks. Default flash/monitor port still `/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_A0:85:E3:AE:78:B0-if00`.  
 - Build/flash: `cargo run --release` succeeds; default `ESPFLASH_PORT` set to `/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_A0:85:E3:AE:78:B0-if00`. `ModemManager` may need to be stopped if it grabs `/dev/ttyACM1`.  
 - Phase: Phase 1 heartbeat implemented (visible backlight blink expected) with release build OK.
+- Date: 2026-01-17 — Phase 6A scan wired into `main` (GPIO18 SDA / GPIO8 SCL) and finds CST816 @0x15 + QMI8658 @0x6B. Phase 6B polling logs touch coords and draws dots; CST816 chip ID read (0xB4/B6 variant observed). Phase 7 UI: up/down buttons with ramping counter draw + serial logs. Added Phase 9.5 Inter font requirement. Phase 8 scaffold updated to esp-radio/esp-rtos (git `esp-hal` mono-repo); `wifi` feature now builds and starts RTOS + scan stub (no connect yet).

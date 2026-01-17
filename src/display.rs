@@ -47,9 +47,9 @@ impl<'d> Display<'d> {
             spi,
             dc,
             rst,
-            width: 170,
-            height: 320,
-            x_offset: 35, // panel offset for 170px width
+            width: 320,
+            height: 170,
+            x_offset: 35, // panel offset for 170px width in landscape
             y_offset: 0,
         }
     }
@@ -65,7 +65,8 @@ impl<'d> Display<'d> {
         delay_ms(120);
 
         self.command(0x3A, &[0x55]); // COLMOD: 16bit/pixel
-        self.command(0x36, &[0x00]); // MADCTL: RGB, portrait
+        // MADCTL: RGB, landscape (swap X/Y, mirror Y)
+        self.command(0x36, &[0xA0]);
         self.command(0x21, &[]); // INVON
         self.command(0x29, &[]); // DISPON
         delay_ms(20);
