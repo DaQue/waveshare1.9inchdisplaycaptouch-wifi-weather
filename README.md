@@ -13,6 +13,7 @@ Firmware bring-up for the Waveshare ESP32-C6 Touch LCD 1.9 (ST7789V2 + CST816). 
 - Phase 7: Touch polling draws dots and drives up/down buttons with a ramping counter (hold to speed up).
 - Phase 8: scaffold moved to `esp-radio`/`esp-rtos` (git `esp-hal` mono-repo). `--features wifi` now builds and runs a scan stub (no connect/HTTP yet).
 - Phase 9.5: Inter font system (24/32/48 px) generated and wired for UI text.
+- UI: dark palette + top bar, right-side info cards, and bottom forecast strip; forecast screen cards simplified for Inter fit.
 
 ## Fonts (Inter)
 - Regenerate bitmap fonts from the Inter zip: `python3 tools/gen_inter_fonts.py --zip /home/david/Downloads/Inter-4.0.zip`

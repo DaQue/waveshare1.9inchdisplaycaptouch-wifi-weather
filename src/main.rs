@@ -126,7 +126,11 @@ fn main() -> ! {
         if elapsed_ms >= next_screen_ms {
             screen = match screen {
                 AppScreen::Weather => {
-                    draw_forecast_screen(&mut display);
+                    let current_time = local_unix.map(|unix| {
+                        let (h, m, _) = time::hms_from_unix(unix);
+                        TimeParts { hour: h, min: m }
+                    });
+                    draw_forecast_screen(&mut display, current_time);
                     AppScreen::Forecast
                 }
                 AppScreen::Forecast => {

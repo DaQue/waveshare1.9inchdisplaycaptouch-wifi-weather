@@ -4,7 +4,7 @@ use embedded_graphics::{
     mono_font::{MonoFont, MonoTextStyle},
     pixelcolor::Rgb565,
     prelude::*,
-    primitives::{PrimitiveStyle, Rectangle, RoundedRectangle},
+    primitives::{PrimitiveStyle, PrimitiveStyleBuilder, Rectangle, RoundedRectangle},
     text::{Baseline, Text},
 };
 
@@ -13,7 +13,12 @@ use crate::fonts::{INTER_24, INTER_32, INTER_48};
 use crate::weather::WeatherSample;
 use heapless::String;
 
-pub const BG_COLOR: Rgb565 = Rgb565::new(0, 63, 0); // matches 0x07E0 fill
+pub const BG_COLOR: Rgb565 = Rgb565::BLACK;
+const TOP_BAR: Rgb565 = Rgb565::BLACK;
+const CARD_BG: Rgb565 = rgb565(0x2B, 0x2B, 0x2B);
+const CARD_STROKE: Rgb565 = rgb565(0x3A, 0x3A, 0x3A);
+const TEXT_PRIMARY: Rgb565 = rgb565(0xF2, 0xF2, 0xF2);
+const TEXT_SECONDARY: Rgb565 = rgb565(0xB6, 0xB6, 0xB6);
 const SCREEN_W: i32 = 320;
 const SCREEN_H: i32 = 170;
 
@@ -106,9 +111,9 @@ pub fn draw_weather_screen(
         .into_styled(PrimitiveStyle::with_fill(BG_COLOR));
     let _ = bg.draw(display);
 
-    let temp_style = MonoTextStyle::new(&INTER_48, Rgb565::WHITE);
-    let detail_style = MonoTextStyle::new(&INTER_24, Rgb565::WHITE);
+    draw_top_bar(display, time);
 
+    let temp_style = MonoTextStyle::new(&INTER_48, TEXT_PRIMARY);
     let mut temp_buf: String<16> = String::new();
     if let Some(sample) = weather {
         let _ = core::fmt::write(&mut temp_buf, format_args!("{:.1}F", sample.temp_f));
@@ -117,153 +122,96 @@ pub fn draw_weather_screen(
     }
     let _ = Text::with_baseline(
         temp_buf.as_str(),
-        Point::new(8, 6),
+        Point::new(12, 30),
         temp_style,
         Baseline::Top,
     )
     .draw(display);
 
-    draw_time(display, time);
-
-    let mut line_y = 68;
-    let line_step = 24;
-    if let Some(sample) = weather {
-        let mut buf: String<32> = String::new();
-        let _ = core::fmt::write(&mut buf, format_args!("COND {}", sample.condition));
-        let (line1, line2) = wrap_text(&buf, 20);
-        let _ = Text::with_baseline(
-            line1,
-            Point::new(8, line_y),
-            detail_style,
-            Baseline::Top,
-        )
-        .draw(display);
-        line_y += line_step;
-        if let Some(line2) = line2 {
-            let _ = Text::with_baseline(
-                line2,
-                Point::new(8, line_y),
-                detail_style,
-                Baseline::Top,
-            )
-            .draw(display);
-            line_y += line_step;
-        }
-
-        buf.clear();
-        let _ = core::fmt::write(&mut buf, format_args!("FEELS {:.1}F", sample.feels_like_f));
-        let _ = Text::with_baseline(
-            buf.as_str(),
-            Point::new(8, line_y),
-            detail_style,
-            Baseline::Top,
-        )
-        .draw(display);
-        line_y += line_step;
-
-        buf.clear();
-        let _ = core::fmt::write(&mut buf, format_args!("HUM {}%", sample.humidity));
-        let _ = Text::with_baseline(
-            buf.as_str(),
-            Point::new(8, line_y),
-            detail_style,
-            Baseline::Top,
-        )
-        .draw(display);
-        line_y += line_step;
-
-        buf.clear();
-        let _ = core::fmt::write(
-            &mut buf,
-            format_args!("WIND {:.1}MPH {}DEG", sample.wind_mph, sample.wind_deg),
-        );
-        let _ = Text::with_baseline(
-            buf.as_str(),
-            Point::new(8, line_y),
-            detail_style,
-            Baseline::Top,
-        )
-        .draw(display);
+    let cond_style = MonoTextStyle::new(&INTER_24, TEXT_PRIMARY);
+    let cond_text = if let Some(sample) = weather {
+        sample.condition.as_str()
     } else {
-        let _ = Text::with_baseline(
-            "WEATHER N/A",
-            Point::new(8, line_y),
-            detail_style,
-            Baseline::Top,
-        )
-        .draw(display);
-    }
+        "N/A"
+    };
+    let _ = Text::with_baseline(
+        cond_text,
+        Point::new(16, 84),
+        cond_style,
+        Baseline::Top,
+    )
+    .draw(display);
+
+    draw_info_cards(display, weather);
+    draw_bottom_strip(display, weather);
 }
 
-pub fn draw_forecast_screen(display: &mut Display<'_>) {
+pub fn draw_forecast_screen(display: &mut Display<'_>, time: Option<TimeParts>) {
     let bg = Rectangle::new(Point::new(0, 0), Size::new(SCREEN_W as u32, SCREEN_H as u32))
         .into_styled(PrimitiveStyle::with_fill(BG_COLOR));
     let _ = bg.draw(display);
 
-    let title_style = MonoTextStyle::new(&INTER_24, Rgb565::WHITE);
-    let time_style = MonoTextStyle::new(&INTER_24, Rgb565::WHITE);
-    let temp_style = MonoTextStyle::new(&INTER_32, Rgb565::WHITE);
+    draw_top_bar(display, time);
 
-    let _ = Text::with_baseline("FORECAST", Point::new(12, 6), title_style, Baseline::Top)
+    let title_style = MonoTextStyle::new(&INTER_24, TEXT_PRIMARY);
+    let _ = Text::with_baseline("FORECAST", Point::new(12, 30), title_style, Baseline::Top)
         .draw(display);
 
-    let card_y: i32 = 40;
-    let card_w: i32 = 70;
-    let card_h: i32 = 110;
-    let gap: i32 = 6;
-    let mut x: i32 = 10;
-    let card_fill = PrimitiveStyle::with_fill(Rgb565::new(6, 6, 10));
+    let card_style = PrimitiveStyleBuilder::new()
+        .fill_color(CARD_BG)
+        .stroke_color(CARD_STROKE)
+        .stroke_width(1)
+        .build();
+    let time_style = MonoTextStyle::new(&INTER_24, TEXT_SECONDARY);
+    let temp_style = MonoTextStyle::new(&INTER_24, TEXT_PRIMARY);
 
     let hours = ["12", "3", "6", "9"];
-    let ampm = ["PM", "PM", "PM", "PM"];
-    let temps = ["74", "75", "70", "66"];
-
+    let ampm = ["P", "P", "P", "P"];
+    let temps = ["74F", "75F", "70F", "66F"];
+    let mut x = 10;
     for idx in 0..4 {
-        let card = RoundedRectangle::with_equal_corners(
-            Rectangle::new(
-                Point::new(x, card_y),
-                Size::new(card_w as u32, card_h as u32),
-            ),
-            Size::new(8, 8),
-        )
-        .into_styled(card_fill);
-        let _ = card.draw(display);
-
-        let hour_point = centered_text_point(
-            Rectangle::new(Point::new(x, card_y + 6), Size::new(card_w as u32, 24)),
+        let rect = RoundedRectangle::with_equal_corners(
+            Rectangle::new(Point::new(x, 62), Size::new(70, 94)),
+            Size::new(6, 6),
+        );
+        let _ = rect.into_styled(card_style).draw(display);
+        let _ = Text::with_baseline(
             hours[idx],
-            &INTER_24,
-        );
-        let _ = Text::with_baseline(hours[idx], hour_point, time_style, Baseline::Top)
-            .draw(display);
-
-        let ampm_point = centered_text_point(
-            Rectangle::new(Point::new(x, card_y + 28), Size::new(card_w as u32, 24)),
+            Point::new(x + 6, 68),
+            time_style,
+            Baseline::Top,
+        )
+        .draw(display);
+        let _ = Text::with_baseline(
             ampm[idx],
-            &INTER_24,
-        );
-        let _ = Text::with_baseline(ampm[idx], ampm_point, time_style, Baseline::Top)
-            .draw(display);
-
-        let temp_point = centered_text_point(
-            Rectangle::new(
-                Point::new(x, card_y + card_h - 38),
-                Size::new(card_w as u32, 32),
-            ),
+            Point::new(x + 6, 92),
+            time_style,
+            Baseline::Top,
+        )
+        .draw(display);
+        let _ = Text::with_baseline(
             temps[idx],
-            &INTER_32,
-        );
-        let _ = Text::with_baseline(temps[idx], temp_point, temp_style, Baseline::Top)
-            .draw(display);
-
-        x += card_w + gap;
+            Point::new(x + 6, 122),
+            temp_style,
+            Baseline::Top,
+        )
+        .draw(display);
+        x += 76;
     }
 }
 
 pub fn draw_time(display: &mut Display<'_>, time: Option<TimeParts>) {
-    let area = time_area();
-    let bg = area.into_styled(PrimitiveStyle::with_fill(BG_COLOR));
-    let _ = bg.draw(display);
+    draw_top_bar(display, time);
+}
+
+fn draw_top_bar(display: &mut Display<'_>, time: Option<TimeParts>) {
+    let bar = Rectangle::new(Point::new(0, 0), Size::new(320, 24))
+        .into_styled(PrimitiveStyle::with_fill(TOP_BAR));
+    let _ = bar.draw(display);
+
+    let left_style = MonoTextStyle::new(&INTER_24, TEXT_PRIMARY);
+    let _ = Text::with_baseline("STC", Point::new(8, 2), left_style, Baseline::Top)
+        .draw(display);
 
     let mut buf: String<16> = String::new();
     if let Some(parts) = time {
@@ -271,19 +219,113 @@ pub fn draw_time(display: &mut Display<'_>, time: Option<TimeParts>) {
     } else {
         let _ = buf.push_str("--:--");
     }
-    let style = MonoTextStyle::new(&INTER_24, Rgb565::WHITE);
+    let time_style = MonoTextStyle::new(&INTER_24, TEXT_PRIMARY);
     let _ = Text::with_baseline(
         buf.as_str(),
-        right_aligned_point(
-            area.top_left.x + area.size.width as i32,
-            area.top_left.y,
-            buf.as_str(),
-            &INTER_24,
-        ),
-        style,
+        Point::new(120, 2),
+        time_style,
         Baseline::Top,
     )
     .draw(display);
+}
+
+fn draw_info_cards(display: &mut Display<'_>, weather: Option<&WeatherSample>) {
+    let card_style = PrimitiveStyleBuilder::new()
+        .fill_color(CARD_BG)
+        .stroke_color(CARD_STROKE)
+        .stroke_width(1)
+        .build();
+    let label_style = MonoTextStyle::new(&INTER_24, TEXT_SECONDARY);
+    let value_style = MonoTextStyle::new(&INTER_24, TEXT_PRIMARY);
+
+    let mut wind_buf: String<16> = String::new();
+    let mut hum_buf: String<16> = String::new();
+    let cards = [
+        ("Wind", weather.map(|w| format_val(&mut wind_buf, w.wind_mph, "mph"))),
+        ("Hum", weather.map(|w| format_pct(&mut hum_buf, w.humidity))),
+        ("Press", None),
+    ];
+
+    let mut y = 32;
+    for (label, value) in cards {
+        let rect = RoundedRectangle::with_equal_corners(
+            Rectangle::new(Point::new(172, y), Size::new(136, 30)),
+            Size::new(6, 6),
+        );
+        let _ = rect.into_styled(card_style).draw(display);
+        let _ = Text::with_baseline(label, Point::new(180, y + 2), label_style, Baseline::Top)
+            .draw(display);
+        let val = value.unwrap_or("--");
+        let _ = Text::with_baseline(val, Point::new(180, y + 16), value_style, Baseline::Top)
+            .draw(display);
+        y += 36;
+    }
+}
+
+fn draw_bottom_strip(display: &mut Display<'_>, weather: Option<&WeatherSample>) {
+    let strip_top = 124;
+    let strip = Rectangle::new(Point::new(0, strip_top), Size::new(320, 44))
+        .into_styled(PrimitiveStyle::with_fill(TOP_BAR));
+    let _ = strip.draw(display);
+
+    let card_style = PrimitiveStyleBuilder::new()
+        .fill_color(CARD_BG)
+        .stroke_color(CARD_STROKE)
+        .stroke_width(1)
+        .build();
+    let label_style = MonoTextStyle::new(&INTER_24, TEXT_SECONDARY);
+    let temp_style = MonoTextStyle::new(&INTER_24, TEXT_PRIMARY);
+
+    let labels = ["Now", "8A", "10A", "12P"];
+    let mut now_buf: String<16> = String::new();
+    let now_temp = if let Some(sample) = weather {
+        let _ = core::fmt::write(&mut now_buf, format_args!("{:.0}F", sample.temp_f));
+        now_buf.as_str()
+    } else {
+        "--"
+    };
+
+    let mut x = 10;
+    for idx in 0..4 {
+        let rect = RoundedRectangle::with_equal_corners(
+            Rectangle::new(Point::new(x, strip_top + 4), Size::new(70, 36)),
+            Size::new(6, 6),
+        );
+        let _ = rect.into_styled(card_style).draw(display);
+        let _ = Text::with_baseline(
+            labels[idx],
+            Point::new(x + 6, strip_top + 6),
+            label_style,
+            Baseline::Top,
+        )
+        .draw(display);
+        let temp_text = match idx {
+            0 => now_temp,
+            1 => "31F",
+            2 => "36F",
+            _ => "34F",
+        };
+        let _ = Text::with_baseline(
+            temp_text,
+            Point::new(x + 6, strip_top + 20),
+            temp_style,
+            Baseline::Top,
+        )
+        .draw(display);
+        x += 76;
+    }
+}
+
+fn format_val<'a>(buf: &'a mut String<16>, value: f32, unit: &str) -> &'a str {
+    buf.clear();
+    let _ = core::fmt::write(buf, format_args!("{:.0}{}", value, unit));
+    buf.as_str()
+}
+
+fn format_pct<'a>(buf: &'a mut String<16>, value: i32) -> &'a str {
+    buf.clear();
+    let _ = core::fmt::write(buf, format_args!("{}%", value));
+    buf.as_str()
 }
 
 fn centered_text_point(area: Rectangle, text: &str, font: &MonoFont) -> Point {
@@ -291,11 +333,6 @@ fn centered_text_point(area: Rectangle, text: &str, font: &MonoFont) -> Point {
     let x = area.top_left.x + ((area.size.width as i32 - text_w) / 2);
     let y = area.top_left.y + (area.size.height as i32 / 2);
     Point::new(x, y)
-}
-
-fn right_aligned_point(x_right: i32, y: i32, text: &str, font: &MonoFont) -> Point {
-    let text_w = text_width(text, font);
-    Point::new(x_right - text_w, y)
 }
 
 fn text_width(text: &str, font: &MonoFont) -> i32 {
@@ -307,32 +344,8 @@ fn text_width(text: &str, font: &MonoFont) -> i32 {
     (font.character_size.width as i32 * len) + (spacing * (len - 1))
 }
 
-fn temp_area() -> Rectangle {
-    Rectangle::new(Point::new(0, 4), Size::new(SCREEN_W as u32, 56))
-}
-
-fn time_area() -> Rectangle {
-    Rectangle::new(Point::new(172, 6), Size::new(140, 24))
-}
-
-fn wrap_text<'a>(text: &'a str, max_chars: usize) -> (&'a str, Option<&'a str>) {
-    if text.len() <= max_chars {
-        return (text, None);
-    }
-    let bytes = text.as_bytes();
-    let mut split = max_chars;
-    for idx in (0..max_chars).rev() {
-        if bytes[idx] == b' ' {
-            split = idx;
-            break;
-        }
-    }
-    if split == 0 {
-        split = max_chars;
-    }
-    let first = text[..split].trim_end();
-    let second = text[split..].trim_start();
-    (first, Some(second))
+const fn rgb565(r: u8, g: u8, b: u8) -> Rgb565 {
+    Rgb565::new(r >> 3, g >> 2, b >> 3)
 }
 
 fn int_to_str(value: i32, buf: &mut [u8; 12]) -> &str {
