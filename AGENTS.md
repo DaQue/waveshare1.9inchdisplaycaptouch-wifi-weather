@@ -341,6 +341,20 @@ Exit:
 
 ---
 
+### Phase 11 — SD card screen capture (post‑completion add‑on)
+
+Goal: optional SD card support to save rendered screens for later inspection.
+
+- Add a reusable `sdcard` module/crate for init + mount + read/write.
+- Start with FAT32 (broad embedded support).
+- Save full screen buffers and UI snapshots on demand.
+
+Exit:
+- SD card mount + write/read smoke test  
+- `cargo build`
+
+---
+
 ## 5) Near-the-end Cleanup / Refactor Phase (MANDATORY)
 
 - split modules  
