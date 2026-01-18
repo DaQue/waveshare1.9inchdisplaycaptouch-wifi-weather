@@ -65,8 +65,8 @@ impl<'d> Display<'d> {
         delay_ms(120);
 
         self.command(0x3A, &[0x55]); // COLMOD: 16bit/pixel
-        // MADCTL: RGB, landscape (swap X/Y, mirror Y)
-        self.command(0x36, &[0xA0]);
+        // MADCTL: RGB, landscape (swap X/Y)
+        self.command(0x36, &[0x20]);
         self.command(0x21, &[]); // INVON
         self.command(0x29, &[]); // DISPON
         delay_ms(20);
