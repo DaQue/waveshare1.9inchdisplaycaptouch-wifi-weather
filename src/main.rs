@@ -4,7 +4,14 @@
 #[cfg(feature = "wifi")]
 extern crate alloc;
 
-use embedded_graphics::prelude::*;
+use embedded_graphics::{
+    mono_font::ascii::FONT_6X10,
+    mono_font::MonoTextStyle,
+    pixelcolor::Rgb565,
+    prelude::*,
+    primitives::{PrimitiveStyle, Rectangle},
+    text::{Baseline, Text},
+};
 use esp_backtrace as _;
 use esp_hal::{
     Config,
@@ -38,6 +45,8 @@ use esp_alloc as _;
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
+const DISPLAY_TEST_MODE: bool = false;
+
 #[derive(Copy, Clone, PartialEq)]
 enum AppScreen {
     Weather,
@@ -62,6 +71,12 @@ fn main() -> ! {
     );
     display.init();
     display.fill_rgb565(BG_COLOR.into_storage());
+    if DISPLAY_TEST_MODE {
+        run_display_test(&mut display);
+        loop {
+            delay(Duration::from_millis(500));
+        }
+    }
 
     // Phase 6A: I2C scan on touch/IMU bus (GPIO18 SDA, GPIO8 SCL).
     let mut touch_bus = TouchBus::new(
@@ -165,4 +180,60 @@ fn delay(duration: Duration) {
     let start = Instant::now();
 
     while start.elapsed() < duration {}
+}
+
+fn run_display_test(display: &mut Display<'_>) {
+    let colors = [
+        Rgb565::BLACK,
+        Rgb565::WHITE,
+        Rgb565::RED,
+        Rgb565::GREEN,
+        Rgb565::BLUE,
+    ];
+    for color in colors {
+        display.fill_rgb565(color.into_storage());
+        delay(Duration::from_millis(400));
+    }
+
+    let size = display.size();
+    // Coarse checkerboard (fast) so we can see orientation clearly.
+    let tile: i32 = 20;
+    for y in (0..size.height as i32).step_by(tile as usize) {
+        for x in (0..size.width as i32).step_by(tile as usize) {
+            let on = ((x / tile + y / tile) & 1) == 0;
+            let color = if on { Rgb565::WHITE } else { Rgb565::BLACK };
+            let rect = Rectangle::new(Point::new(x, y), Size::new(tile as u32, tile as u32))
+                .into_styled(PrimitiveStyle::with_fill(color));
+            let _ = rect.draw(display);
+        }
+    }
+    delay(Duration::from_millis(400));
+
+    let bg = Rectangle::new(Point::new(0, 0), size)
+        .into_styled(PrimitiveStyle::with_fill(Rgb565::BLACK));
+    let _ = bg.draw(display);
+    let style = MonoTextStyle::new(&FONT_6X10, Rgb565::WHITE);
+    // Corner markers to verify orientation.
+    let tl = Rectangle::new(Point::new(0, 0), Size::new(8, 8))
+        .into_styled(PrimitiveStyle::with_fill(Rgb565::RED));
+    let tr = Rectangle::new(Point::new(size.width as i32 - 8, 0), Size::new(8, 8))
+        .into_styled(PrimitiveStyle::with_fill(Rgb565::GREEN));
+    let bl = Rectangle::new(Point::new(0, size.height as i32 - 8), Size::new(8, 8))
+        .into_styled(PrimitiveStyle::with_fill(Rgb565::BLUE));
+    let br = Rectangle::new(
+        Point::new(size.width as i32 - 8, size.height as i32 - 8),
+        Size::new(8, 8),
+    )
+    .into_styled(PrimitiveStyle::with_fill(Rgb565::WHITE));
+    let _ = tl.draw(display);
+    let _ = tr.draw(display);
+    let _ = bl.draw(display);
+    let _ = br.draw(display);
+    let _ = Text::with_baseline(
+        "0123456789",
+        Point::new(16, 16),
+        style,
+        Baseline::Top,
+    )
+    .draw(display);
 }

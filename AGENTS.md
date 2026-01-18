@@ -108,6 +108,10 @@ A reliable Rust firmware that:
 - Interface: 4-wire SPI  
 - Driver IC: **ST7789V2**
 
+**Orientation (landscape, USB on right, text left-to-right):**
+- MADCTL = `0x60` (swap X/Y + mirror X).
+- Display width/height = 320×170 with `x_offset=0`, `y_offset=35`.
+
 **LCD pins**
 - GPIO4  → LCD_DIN (MOSI)  
 - GPIO5  → LCD_CLK  
